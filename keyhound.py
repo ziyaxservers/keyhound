@@ -24,6 +24,9 @@ RULES: list[tuple[str, str, str]] = [
     ("slack-webhook", "Slack webhook URL", r"https://hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]+"),
     ("stripe-key", "Stripe live key", r"\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b"),
     ("google-api-key", "Google API key", r"\bAIza[0-9A-Za-z_\-]{35}\b"),
+    ("openai-key", "OpenAI API key", r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}T3BlbkFJ[A-Za-z0-9_-]{20,}\b|\bsk-[A-Za-z0-9]{48}\b"),
+    ("npm-token", "npm access token", r"\bnpm_[A-Za-z0-9]{36}\b"),
+    ("sendgrid-key", "SendGrid API key", r"\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b"),
     ("private-key", "Private key block", r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY(?: BLOCK)?-----"),
     ("jwt", "JSON Web Token", r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
     ("generic-secret", "Hard-coded secret assignment",
@@ -133,6 +136,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-f", "--format", choices=["text", "json", "sarif"], default="text")
     ap.add_argument("-o", "--output", help="write report to a file instead of stdout")
     ap.add_argument("--rules", help="comma-separated rule ids to enable (default: all)")
+    ap.add_argument("-x", "--exclude", action="append", default=[], metavar="GLOB",
+                    help="path glob to skip (e.g. 'tests/*'); repeatable, merged with .keyhoundignore")
     ap.add_argument("--list-rules", action="store_true", help="show available rules and exit")
     args = ap.parse_args(argv)
 
@@ -146,7 +151,8 @@ def main(argv: list[str] | None = None) -> int:
         rules = [r for r in COMPILED if r[0] in wanted]
 
     root = args.path
-    findings = scan(root, rules, load_ignore(root if os.path.isdir(root) else "."))
+    ignore = load_ignore(root if os.path.isdir(root) else ".") + list(args.exclude)
+    findings = scan(root, rules, ignore)
 
     if args.format == "json":
         report = json.dumps([asdict(f) for f in findings], indent=2)
